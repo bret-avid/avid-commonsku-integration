@@ -97,7 +97,40 @@ tail -50 ~/avid_integration.log
 | BARCODE NEEDED | Services + decoration locations | YES/NO |
 
 **Always filled manually after creation:**
-ACCOUNT REP, SUPPLIER, GARMENT ORIGIN, PRINTER, GARMENT DESCRIPTION, DECORATION PO, SUPPLIER PO#, PRIORITY, RUSH
+ACCOUNT REP, PRINTER, DECORATION PO, SUPPLIER PO#, PRIORITY
+(and for non-Troll Co clients: SUPPLIER, GARMENT ORIGIN, GARMENT DESCRIPTION, RUSH)
+
+## Troll Co autofill
+
+For Troll Co orders only, the parser also fills what used to be entered by hand
+after each order reached the board (agreed with Passant, 9 Dec 2026):
+
+| Monday Field | Source |
+|---|---|
+| GARMENT DESCRIPTION | Master SKU List product type, else the PDF product name |
+| GARMENT ORIGIN | Master SKU List country of origin (trusted as written; "China / Pakistan" becomes two labels, known typos fixed, countries the board lacks are added as new dropdown labels and noted). The PDF's "Made in ..." line is used only if the list is blank |
+| SUPPLIER | Supplier history from orderAssistant (~620 designs). Others get the supplier most designs on the same blank use, only when 3+ designs agree at 80%+; that is flagged as a guess |
+| PRESOLD? | "DTC"/"D2C" in the title = YES, "B2B"/"wholesale" = NO. Anything else (incl. samples) is left blank and noted |
+| Customer Expected Date / Requested Completion Date from Production | In-hands date goes to Customer Expected Date, or to Requested Completion Date from Production when PRESOLD is NO |
+| HANG TAG / POLY BAG / BARCODE | Apparel: all YES. Hats: no poly bag. Samples: poly bag only (unconfirmed) |
+| INVENTORY SECURED? | Defaults to "NO - INVENTORY IS NEEDED" |
+| RUSH | "RUSH" if the word appears in the title or production note |
+| # HITS | Number of print locations |
+| # COLOUR PRINT | Colours per print location, in LOCATIONS order (e.g. `1,2`), counted from the PDF's Artwork Details "DESIGN COLOR" lines, ignoring "+ BASE"/"(NO BASE)" and label/mockup blocks |
+| SHIP NOTES | "Ship to: ..." from the PDF's shipping block (read by position, so it no longer mixes with billing). The SHIP LOCATION map column needs coordinates the API can't geocode |
+
+Create-only: PRESOLD, INVENTORY SECURED?, GARMENT DESCRIPTION, GARMENT ORIGIN,
+SUPPLIER, RUSH and SHIP NOTES are written when an item is created but never on
+an update, so re-sending a revised SO can't overwrite a hand correction.
+
+Anything the parser could not decide is listed in a note on the new Monday item.
+
+### Master SKU List (msl.csv)
+
+`msl.py` reads `msl.csv`, a one-row-per-design snapshot of the MSL. It is
+committed to this (private) repo, so `git pull` on the droplet delivers it.
+Rebuild with `build_msl.py` (see its docstring) when the MSL changes, then commit.
+Without it, Troll Co items are created as before plus a note.
 
 ## Adding new decoration types or locations
 

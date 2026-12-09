@@ -34,3 +34,7 @@ Thumbs.db
 # Excel exports
 *.xlsx
 *.xls
+
+# Local scratch
+Claude outputs/
+.claude/

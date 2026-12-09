@@ -60,6 +60,25 @@ COLUMN_MAP = {
     "PO VALUE":               "numeric8",
     "Troll Co Style #":       "text_mm03p9v6",
     "ARTWORK":                "dup__of_urgent___notes",
+    # Troll Co autofill (transform._troll_co_autofill). IDs read off the board Dec 2026.
+    "PRESOLD":                   "color_mm03m5ee",
+    "Requested Completion Date": "datebh0fs87q",   # "Requested Completion Date from Production"
+    "INVENTORY SECURED?":        "color3",
+    "GARMENT DESCRIPTION":       "color75",
+    "GARMENT ORIGIN":            "dropdown_mkmtwwy1",
+    "SUPPLIER":                  "text",
+    "RUSH":                      "color34",
+    "SHIP NOTES":                "long_text5",
+    "# HITS":                    "color1",
+    "# COLOUR PRINT":            "text40",
+}
+
+# Fields a person may correct by hand after the item exists. They are written when
+# an item is CREATED but never on an update, so re-sending a revised SO can't wipe
+# a correction. (Everything derived straight from the PDF still updates.)
+CREATE_ONLY = {
+    "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "GARMENT ORIGIN",
+    "SUPPLIER", "RUSH", "SHIP NOTES",
 }
 
 # Maps parsed terms strings to Monday's exact status labels
@@ -205,7 +224,7 @@ def _split_top_level(s):
     return [p for p in parts if p]
 
 
-def _build_column_values(monday_dict):
+def _build_column_values(monday_dict, creating=True):
     """
     Convert a to_monday() dict into a Python dict of Monday column values.
     Each value is a plain Python object — caller does ONE json.dumps on the whole dict.
@@ -222,12 +241,17 @@ def _build_column_values(monday_dict):
     for field_name, column_id in COLUMN_MAP.items():
         if column_id is None:
             continue
+        if not creating and field_name in CREATE_ONLY:
+            continue
         value = monday_dict.get(field_name)
         if value is None:
             continue
 
-        if field_name == "Customer Expected Date":
+        if field_name in ("Customer Expected Date", "Requested Completion Date"):
             column_values[column_id] = {"date": str(value)}
+
+        elif field_name == "GARMENT ORIGIN":
+            column_values[column_id] = {"labels": [str(v) for v in (value if isinstance(value, list) else [value])]}
 
         elif field_name in ("TTL SO QUANTITY", "PO VALUE"):
             # Monday numeric columns reject comma-formatted strings (e.g. "13,860.00")
@@ -245,6 +269,7 @@ def _build_column_values(monday_dict):
         elif field_name in (
             "CLIP LABEL NEEDED?", "HANG TAG", "POLY BAG", "BARCODE NEEDED",
             "NECK TAG TYPE", "Troll Co Order?", "REPEAT ORDER?",
+            "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "RUSH", "# HITS",
         ):
             column_values[column_id] = {"label": str(value)}
 
@@ -289,7 +314,7 @@ def find_existing_items(so_number):
 
 def update_item(item_id, monday_dict, dry_run=False):
     """Update an existing Monday item with new column values."""
-    column_values = _build_column_values(monday_dict)
+    column_values = _build_column_values(monday_dict, creating=False)
     item_name = monday_dict.get("Name") or "Unnamed Item"
 
     if dry_run:
@@ -345,6 +370,7 @@ def upsert_item(monday_dict, line_index, existing_items, dry_run=False):
         # UPDATE existing item
         existing = existing_items[line_index]
         item_id = existing["id"]
+        column_values = _build_column_values(monday_dict, creating=False)
 
         if dry_run:
             print(f"\n[DRY RUN] Would UPDATE existing item {item_id} (line {line_index + 1}):")
@@ -402,6 +428,7 @@ def upsert_item(monday_dict, line_index, existing_items, dry_run=False):
         mutation = """
         mutation ($board_id: ID!, $group_id: String!, $item_name: String!, $column_values: JSON!) {
             create_item(
+                create_labels_if_missing: true,
                 board_id: $board_id,
                 group_id: $group_id,
                 item_name: $item_name,
@@ -505,6 +532,14 @@ def process_pdf(pdf_path, dry_run=False):
                 created_count += 1
             missing = [k for k, v in monday_dict.items() if v is None]
             alert_field_warnings(item_id, so_number, missing)
+            # Troll Co autofill: say why anything was left blank (new items only —
+            # on an update the person has already seen and dealt with the note).
+            if i >= len(existing_items) and monday_dict.get("_warnings"):
+                post_monday_update(
+                    item_id,
+                    "\u26a0\ufe0f Autofill left these for a person to check: "
+                    + "; ".join(monday_dict["_warnings"]),
+                )
 
     if not dry_run and upserted_ids:
         log_success(so_number, client, pdf_path, upserted_ids)

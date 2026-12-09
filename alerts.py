@@ -141,6 +141,9 @@ def alert_field_warnings(item_id, so_number, missing_fields):
         "ACCOUNT REP", "GARMENT DESCRIPTION", "SUPPLIER",
         "GARMENT ORIGIN", "PRINTER", "DECORATION PO",
         "SUPPLIER PO#", "PRIORITY", "RUSH",
+        # Troll Co autofill: blanks here are explained by the item note instead
+        "PRESOLD", "Requested Completion Date", "INVENTORY SECURED?",
+        "SHIP NOTES", "# HITS", "# COLOUR PRINT",
     }
 
     unexpected = [f for f in missing_fields if f not in expected_nulls]

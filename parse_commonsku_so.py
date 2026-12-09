@@ -402,6 +402,8 @@ def parse_products(text):
             if "Mockup" not in loc
         ]
 
+        product["decoration_colours"] = artwork_colours(block)
+
         imprint_types = re.findall(r"IMPRINT TYPE\s+(.+)", block)
         product["imprint_types"] = list(dict.fromkeys(
             [t for t in imprint_types if t != "Other"]
@@ -410,6 +412,39 @@ def parse_products(text):
         products.append(product)
 
     return products
+
+
+_ART_STOP_RE = re.compile(r"^(print placement|placement|click to enlarge|repeat|see mockup|services$)", re.I)
+_ART_BASE_RE = re.compile(r"^\+\s*base\b|\(no base\)", re.I)
+
+
+def artwork_colours(block):
+    """[(location, colour_count)] per print artwork in a product block.
+
+    Counts the colour lines under DESIGN COLOR, ignoring the garment-base lines
+    ("+ BASE", "(NO BASE)") and the placement/enlarge/repeat notes that follow.
+    """
+    out = []
+    for art in re.split(r"Artwork Details", block)[1:]:
+        loc = re.search(r"DESIGN LOCATION\s+(.+)", art)
+        imp = re.search(r"IMPRINT TYPE\s+(.+)", art)
+        if not loc or "Mockup" in loc.group(1) or (imp and imp.group(1).strip() == "Other"):
+            continue
+        m = re.search(r"DESIGN COLOR\s*(.*)", art)
+        if not m:
+            continue
+        n = 0
+        for ln in [m.group(1)] + art[m.end():].split("\n")[1:]:
+            ln = ln.strip()
+            if not ln:
+                continue
+            if _ART_STOP_RE.match(ln):
+                break
+            if _ART_BASE_RE.search(ln):
+                continue
+            n += 1
+        out.append((loc.group(1).strip(), n))
+    return out
 
 
 def parse_services(text):
@@ -451,11 +486,48 @@ def parse_services(text):
     return services
 
 
+def extract_ship_to(pdf_path):
+    """
+    The SHIPPING ADDRESS block as a list of lines, or [] if it can't be located.
+
+    The PDF prints SHIPPING and BILLING side by side, so plain text extraction
+    interleaves them (and the old parse mixed street/city of both). Here we use
+    word positions: the shipping column is everything left of the "BILLING
+    ADDRESS" header, read downward until the first big vertical gap.
+    """
+    try:
+        with pdfplumber.open(pdf_path) as pdf:
+            words = pdf.pages[0].extract_words()
+    except Exception:
+        return []
+    ship_hdr = next((w for w in words if w["text"] == "SHIPPING"), None)
+    bill_hdr = next((w for w in words if w["text"] == "BILLING"
+                     and ship_hdr and abs(w["top"] - ship_hdr["top"]) < 3), None)
+    if not ship_hdr or not bill_hdr:
+        return []
+    x_min, x_max = ship_hdr["x0"] - 2, bill_hdr["x0"] - 2
+    rows = {}
+    for w in words:
+        if w["top"] > ship_hdr["top"] + 3 and x_min <= w["x0"] < x_max:
+            rows.setdefault(round(w["top"]), []).append(w)
+    lines, last_top = [], ship_hdr["top"]
+    for top in sorted(rows):
+        if top - last_top > 10:      # gap => we have left the address block
+            break
+        # a word that starts left of the column's right edge may still run past it
+        # into the billing column; trim anything that begins at/after x_max
+        ws = sorted((w for w in rows[top] if w["x0"] < x_max), key=lambda w: w["x0"])
+        lines.append(" ".join(w["text"] for w in ws))
+        last_top = top
+    return [l for l in lines if l.strip()]
+
+
 def parse(pdf_path):
     text = extract_text(pdf_path)
     order = parse_order_header(text)
     order["products"] = parse_products(text)
     order["services"] = parse_services(text)
+    order["ship_to"] = extract_ship_to(pdf_path)
     return order
 
 

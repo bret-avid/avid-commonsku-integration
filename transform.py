@@ -15,6 +15,8 @@ Usage:
 import re
 from datetime import datetime
 
+import msl
+
 
 # ---------------------------------------------------------------------------
 # Lookup tables
@@ -320,6 +322,25 @@ def _locations(decoration_locations, product_text=None):
         if canonical and canonical not in locs:
             locs.append(canonical)
     return ", ".join(locs) if locs else None
+
+
+def _location_colours(product, product_text=None):
+    """Colour count per LOCATIONS entry, in the same order as _locations().
+    A location printed twice keeps its largest count; unknown counts default to 1."""
+    canon = {v.upper(): v for v in VALID_LOCATIONS}
+    counts = {}
+    for loc, n in product.get("decoration_colours", []):
+        if (any(excl in loc.lower() for excl in LOCATIONS_SEPARATE)
+                and not _is_body_woven_label(loc)):
+            continue
+        c = canon.get(_normalise_location(loc, product_text).upper())
+        if c:
+            counts[c] = max(counts.get(c, 0), n)
+    locs = (_locations(product.get("decoration_locations", []), product_text) or "")
+    names = [l.strip() for l in locs.split(",") if l.strip()]
+    if not names:
+        return None
+    return ",".join(str(counts.get(n) or 1) for n in names)
 
 
 def _garment_imprint_types(product):
@@ -836,6 +857,7 @@ def _merge_products(group):
                 all_locs.append(loc)
                 seen_locs.add(loc)
     base["decoration_locations"] = all_locs
+    base["decoration_colours"] = [c for p in group for c in p.get("decoration_colours", [])]
 
     # Union imprint types
     seen_types, all_types = set(), []
@@ -903,6 +925,126 @@ def merge_duplicate_lines(products):
     result_with_index.sort(key=lambda x: x[0])
 
     return [p for _, p in result_with_index]
+
+
+# ---------------------------------------------------------------------------
+# Troll Co autofill — the fields Passant used to fill by hand after each order
+# landed on the board (agreed in the 9 Dec 2026 handover call). Troll Co only.
+# Anything that can't be determined is left blank and named in "_warnings",
+# which becomes a note on the Monday item.
+# ---------------------------------------------------------------------------
+
+_DTC_RE = re.compile(r"\b(d2c|dtc|dtoc|direct[\s-]*to[\s-]*consumer)\b", re.IGNORECASE)
+_B2B_RE = re.compile(r"\b(b2b|wholesale)\b", re.IGNORECASE)
+_SAMPLE_RE = re.compile(r"\bsamples?\b", re.IGNORECASE)
+_RUSH_RE = re.compile(r"\brush\b", re.IGNORECASE)
+
+# INVENTORY SECURED? default: Passant marks "inventory needed" on almost every
+# Troll Co order and only changes it when the account manager says stock exists.
+_INVENTORY_DEFAULT = "NO - INVENTORY IS NEEDED"
+
+
+def _packaging(kind):
+    """HANG TAG / POLY BAG / BARCODE by order type (Passant, 9 Dec 2026).
+    Apparel: all three. Hats: no poly bag. Samples: poly bag only (her
+    recollection, still to be confirmed by her)."""
+    return {
+        "apparel": {"HANG TAG": "YES", "POLY BAG": "YES", "BARCODE NEEDED": "YES"},
+        "hat":     {"HANG TAG": "YES", "POLY BAG": "NO",  "BARCODE NEEDED": "YES"},
+        "sample":  {"HANG TAG": "NO",  "POLY BAG": "YES", "BARCODE NEEDED": "NO"},
+    }[kind]
+
+
+def _troll_co_autofill(order, product, full_text, monday):
+    warnings = []
+    title_text = " ".join(filter(None, [
+        product.get("title"), product.get("product_name"),
+        order.get("production_notes"), order.get("customer_po"),
+    ]))
+
+    # --- Master SKU List lookup by TC design number -------------------------
+    tc = monday.get("Troll Co Style #")
+    row = msl.lookup(tc)
+    if not tc:
+        warnings.append("no TC style number found on this line, so the Master SKU List lookup was skipped")
+    elif not row:
+        warnings.append(f"{tc} is not on the Master SKU List (or msl.csv is missing)")
+
+    # GARMENT DESCRIPTION
+    desc = msl.board_description(row.get("product_type") if row else None,
+                                 product.get("product_name"), product.get("title"))
+    monday["GARMENT DESCRIPTION"] = desc
+    if not desc:
+        warnings.append("GARMENT DESCRIPTION: couldn't map the product type to a board option")
+
+    # GARMENT ORIGIN — trust the Master SKU List; the PDF's "Made in" only fills a gap.
+    coo = (row or {}).get("coo")
+    pdf_country = msl.made_in(full_text)
+    origins = msl.board_origins(coo) or msl.board_origins(pdf_country)
+    monday["GARMENT ORIGIN"] = origins or None
+    if not origins:
+        warnings.append("GARMENT ORIGIN: no origin on the Master SKU List or the PDF")
+    else:
+        new = [o for o in origins if msl.is_new_origin(o)]
+        if new:
+            warnings.append("GARMENT ORIGIN: added new dropdown label(s) " + ", ".join(new)
+                            + " straight from the Master SKU List; check the spelling")
+        if coo and pdf_country and pdf_country.lower() not in coo.lower():
+            warnings.append(f"GARMENT ORIGIN: Master SKU List says {coo} but the PDF says made in {pdf_country}")
+
+    # SUPPLIER
+    monday["SUPPLIER"] = (row or {}).get("supplier") or None
+    if not monday["SUPPLIER"]:
+        guess = (row or {}).get("supplier_guess")
+        if guess:
+            monday["SUPPLIER"] = guess
+            warnings.append(f"SUPPLIER: {guess} is a guess (most designs on this blank use it); no history for this design")
+        else:
+            warnings.append("SUPPLIER: no history for this design and no consistent supplier on its blank")
+
+    # GARMENT STYLE — flag, don't change. A TC code here means CommonSku picked
+    # the Troll Co style instead of the blank's.
+    style = monday.get("GARMENT STYLE") or ""
+    if re.match(r"^TC\d", style, re.IGNORECASE):
+        msl_style = (row or {}).get("garment_style")
+        warnings.append("GARMENT STYLE reads as a Troll Co code (" + style + ")"
+                        + (f"; the Master SKU List says {msl_style}" if msl_style else ""))
+
+    # --- Order type: pre-sold, date column, packaging -----------------------
+    is_sample = bool(_SAMPLE_RE.search(title_text))
+    dtc, b2b = bool(_DTC_RE.search(title_text)), bool(_B2B_RE.search(title_text))
+    presold = None
+    if not is_sample and dtc != b2b:
+        presold = "YES" if dtc else "NO"
+    monday["PRESOLD"] = presold
+    if presold is None:
+        warnings.append("PRESOLD?: can't tell DTC from B2B"
+                        + (" (it's a sample order)" if is_sample else " (no DTC/B2B wording in the title)")
+                        + "; if it is NOT pre-sold, move the date to Requested Completion Date from Production")
+    elif presold == "NO":
+        # not pre-sold: the in-hands date belongs in Requested Completion Date from Production
+        monday["Requested Completion Date"] = monday.get("Customer Expected Date")
+        monday["Customer Expected Date"] = None
+
+    is_hat = desc == "HAT" or bool(_HAT_TEXT_RE.search(title_text))
+    kind = "sample" if is_sample else ("hat" if is_hat else "apparel")
+    monday.update(_packaging(kind))
+
+    # --- Smaller fields ------------------------------------------------------
+    monday["INVENTORY SECURED?"] = _INVENTORY_DEFAULT
+    if _RUSH_RE.search(title_text):
+        monday["RUSH"] = "RUSH"
+
+    n_locs = len([l for l in (monday.get("LOCATIONS") or "").split(",") if l.strip()])
+    monday["# HITS"] = str(n_locs) if 1 <= n_locs <= 14 else None
+    monday["# COLOUR PRINT"] = _location_colours(product, title_text) if n_locs else None
+
+    ship = [l for l in (order.get("ship_to") or []) if l.strip()]
+    monday["SHIP NOTES"] = ("Ship to: " + ", ".join(ship)) if ship else None
+    if not ship:
+        warnings.append("SHIP NOTES: couldn't read the shipping address from the PDF")
+
+    monday["_warnings"] = warnings
 
 
 def to_monday(order, product, full_text=""):
@@ -977,6 +1119,9 @@ def to_monday(order, product, full_text=""):
         "PRIORITY":               None,
         "RUSH":                   None,
     }
+
+    if _is_troll_co(order.get("client", "")):
+        _troll_co_autofill(order, product, full_text, monday)
 
     return monday
 # patch — run after file loads
