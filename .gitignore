@@ -39,3 +39,7 @@ Thumbs.db
 Claude outputs/
 .claude/
 geocache.json
+
+# Google service account keys — never commit
+*service-account*.json
+*service_account*.json

@@ -39,7 +39,30 @@ def add_supplier_guesses(designs, min_n=3, min_share=0.8):
                 d["supplier_guess"] = sup
 
 
+def write_skus(msl_csv):
+    """msl_skus.csv: one row per size-level SKU (TC3792A ...) with its UPC, for the
+    shared Troll Co order tracker."""
+    out = Path(__file__).parent / "msl_skus.csv"
+    n = 0
+    with open(out, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["sku", "base_sku", "size", "upc", "color", "manufacture_color",
+                    "product_category", "item_name", "garment_style"])
+        for r in csv.DictReader(open(msl_csv, newline="", encoding="utf-8-sig")):
+            base = (r.get("Base SKU") or "").strip().upper()
+            sku = (r.get("SKU") or "").strip().upper()
+            if not base.startswith("TC") or not sku or not clean(r.get("Size")):
+                continue
+            w.writerow([sku, base, clean(r.get("Size")), clean(r.get("UPC")),
+                        clean(r.get("Color")), clean(r.get("Manufacture Color")),
+                        clean(r.get("Product Category")), clean(r.get("Item Name")),
+                        clean(r.get("Garment Style"))])
+            n += 1
+    print(f"Wrote {n} size-level SKUs to {out}")
+
+
 def main(msl_csv, supplier_csv=None):
+    write_skus(msl_csv)
     suppliers = {}
     if supplier_csv:
         for r in csv.DictReader(open(supplier_csv, newline="", encoding="utf-8-sig")):

@@ -133,6 +133,24 @@ committed to this (private) repo, so `git pull` on the droplet delivers it.
 Rebuild with `build_msl.py` (see its docstring) when the MSL changes, then commit.
 Without it, Troll Co items are created as before plus a note.
 
+## Shared Troll Co order tracker (Google Sheet)
+
+For a Troll Co SO that is new to Monday, `tracker_sheet.py` also adds it to the
+"New Orders" tab of the Troll Co x Avid Apparel shared tracker: one row per size
+with IHD, SO #, supplier style, Troll Co PO #, size-level TC style, colour,
+category, description, size, qty and UPC (from `msl_skus.csv`, built by
+`build_msl.py`). Checked against the sheet's existing rows for SOs 79345, 79350,
+79351, 80359 and 80376: SKU, UPC, size and qty match. Left for a person:
+Sales Coordinator, Updates, Repeat or New, Sales Channel, Notes. An SO already on
+New Orders or Sent to Production is skipped. A sheet failure only posts to Slack;
+it never blocks Monday.
+
+Setup (once): create a Google service account, share the sheet with its address
+as Editor, put the key file on the droplet, and set in `.env`:
+`TRACKER_SHEET_ID=<id from the sheet URL>` and
+`GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/key.json` (never commit the key). Without
+`TRACKER_SHEET_ID` the step is skipped.
+
 ## Adding new decoration types or locations
 
 - **New imprint type**: add to `IMPRINT_TYPE_MAP` in `transform.py`

@@ -457,7 +457,7 @@ def upsert_item(monday_dict, line_index, existing_items, dry_run=False):
 def process_pdf(pdf_path, dry_run=False):
     sys.path.insert(0, str(Path(__file__).parent))
     from parse_commonsku_so import parse, extract_text
-    from transform import to_monday
+    from transform import to_monday, _is_troll_co
 
     logger.info(f"Processing: {Path(pdf_path).name}")
 
@@ -545,6 +545,22 @@ def process_pdf(pdf_path, dry_run=False):
                     "\u26a0\ufe0f Autofill left these for a person to check: "
                     + "; ".join(monday_dict["_warnings"]),
                 )
+
+    # Shared Troll Co order tracker (Google Sheet): new Troll Co SOs only. A failure
+    # here must never undo or block the Monday work, so it only alerts.
+    if not dry_run and created_count and not existing_items and _is_troll_co(client):
+        try:
+            import msl
+            import tracker_sheet
+            status = tracker_sheet.add_order(order, products, msl.lookup)
+            if status:
+                logger.info(f"  Tracker: {status}")
+                if "no SKU/UPC" in status or "already" in status:
+                    notify_slack(f":clipboard: Order tracker, {status}", level="warning")
+        except Exception as e:
+            logger.warning(f"  Tracker sheet failed: {e}")
+            notify_slack(f":warning: SO {so_number}: could not add to the shared order tracker "
+                         f"(Monday is fine): `{str(e)[:200]}`", level="warning")
 
     if not dry_run and upserted_ids:
         log_success(so_number, client, pdf_path, upserted_ids)
