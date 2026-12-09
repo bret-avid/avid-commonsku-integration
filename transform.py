@@ -16,6 +16,7 @@ import re
 from datetime import datetime
 
 import msl
+import geo
 
 
 # ---------------------------------------------------------------------------
@@ -1041,6 +1042,11 @@ def _troll_co_autofill(order, product, full_text, monday):
 
     ship = [l for l in (order.get("ship_to") or []) if l.strip()]
     monday["SHIP NOTES"] = ("Ship to: " + ", ".join(ship)) if ship else None
+    addr = geo.street_address(ship)
+    place = geo.geocode(addr) if addr else None
+    monday["SHIP LOCATION"] = place
+    if ship and not place:
+        warnings.append("SHIP LOCATION: couldn't geocode the ship-to address; it is in SHIP NOTES")
     if not ship:
         warnings.append("SHIP NOTES: couldn't read the shipping address from the PDF")
 

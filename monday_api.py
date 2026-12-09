@@ -69,6 +69,7 @@ COLUMN_MAP = {
     "SUPPLIER":                  "text",
     "RUSH":                      "color34",
     "SHIP NOTES":                "long_text5",
+    "SHIP LOCATION":             "location",
     "# HITS":                    "color1",
     "# COLOUR PRINT":            "text40",
 }
@@ -78,7 +79,7 @@ COLUMN_MAP = {
 # a correction. (Everything derived straight from the PDF still updates.)
 CREATE_ONLY = {
     "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "GARMENT ORIGIN",
-    "SUPPLIER", "RUSH", "SHIP NOTES",
+    "SUPPLIER", "RUSH", "SHIP NOTES", "SHIP LOCATION",
 }
 
 # Maps parsed terms strings to Monday's exact status labels
@@ -249,6 +250,10 @@ def _build_column_values(monday_dict, creating=True):
 
         if field_name in ("Customer Expected Date", "Requested Completion Date"):
             column_values[column_id] = {"date": str(value)}
+
+        elif field_name == "SHIP LOCATION":
+            column_values[column_id] = {"lat": value["lat"], "lng": value["lng"],
+                                        "address": value["address"]}
 
         elif field_name == "GARMENT ORIGIN":
             column_values[column_id] = {"labels": [str(v) for v in (value if isinstance(value, list) else [value])]}

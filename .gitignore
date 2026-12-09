@@ -38,3 +38,4 @@ Thumbs.db
 # Local scratch
 Claude outputs/
 .claude/
+geocache.json

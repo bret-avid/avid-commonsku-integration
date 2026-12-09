@@ -112,15 +112,16 @@ after each order reached the board (agreed with Passant, 9 Dec 2026):
 | SUPPLIER | Supplier history from orderAssistant (~620 designs). Others get the supplier most designs on the same blank use, only when 3+ designs agree at 80%+; that is flagged as a guess |
 | PRESOLD? | "DTC"/"D2C" in the title = YES, "B2B"/"wholesale" = NO. Anything else (incl. samples) is left blank and noted |
 | Customer Expected Date / Requested Completion Date from Production | In-hands date goes to Customer Expected Date, or to Requested Completion Date from Production when PRESOLD is NO |
-| HANG TAG / POLY BAG / BARCODE | Apparel: all YES. Hats: no poly bag. Samples: poly bag only (unconfirmed) |
+| HANG TAG / POLY BAG / BARCODE | Apparel: all YES. Hats: no poly bag. Samples: poly bag only (confirmed by Bret, 9 Dec; change if needed) |
 | INVENTORY SECURED? | Defaults to "NO - INVENTORY IS NEEDED" |
 | RUSH | "RUSH" if the word appears in the title or production note |
 | # HITS | Number of print locations |
 | # COLOUR PRINT | Colours per print location, in LOCATIONS order (e.g. `1,2`), counted from the PDF's Artwork Details "DESIGN COLOR" lines, ignoring "+ BASE"/"(NO BASE)" and label/mockup blocks |
-| SHIP NOTES | "Ship to: ..." from the PDF's shipping block (read by position, so it no longer mixes with billing). The SHIP LOCATION map column needs coordinates the API can't geocode |
+| SHIP NOTES | "Ship to: ..." from the PDF's shipping block (read by position, so it no longer mixes with billing). |
+| SHIP LOCATION | The same address geocoded with OpenStreetMap Nominatim (`geo.py`, results cached in `geocache.json`). Needs internet, so it works on the droplet; if it fails the item is still created and a note says so |
 
 Create-only: PRESOLD, INVENTORY SECURED?, GARMENT DESCRIPTION, GARMENT ORIGIN,
-SUPPLIER, RUSH and SHIP NOTES are written when an item is created but never on
+SUPPLIER, RUSH, SHIP NOTES and SHIP LOCATION are written when an item is created but never on
 an update, so re-sending a revised SO can't overwrite a hand correction.
 
 Anything the parser could not decide is listed in a note on the new Monday item.
