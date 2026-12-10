@@ -1003,13 +1003,22 @@ def _troll_co_autofill(order, product, full_text, monday):
         else:
             warnings.append("SUPPLIER: no history for this design and no consistent supplier on its blank")
 
-    # GARMENT STYLE — flag, don't change. A TC code here means CommonSku picked
-    # the Troll Co style instead of the blank's.
-    style = monday.get("GARMENT STYLE") or ""
-    if re.match(r"^TC\d", style, re.IGNORECASE):
-        msl_style = (row or {}).get("garment_style")
-        warnings.append("GARMENT STYLE reads as a Troll Co code (" + style + ")"
-                        + (f"; the Master SKU List says {msl_style}" if msl_style else ""))
+    # GARMENT STYLE — the PDF often omits or truncates the blank's style (CommonSku
+    # shows e.g. LS19001 but the PDF title doesn't). Fill from the Master SKU List
+    # when the PDF value is empty, a Troll Co code, or a truncation of the MSL style.
+    style = (monday.get("GARMENT STYLE") or "").strip()
+    msl_raw = (row or {}).get("garment_style") or ""
+    msl_style = re.sub(r"\s+", "", msl_raw.split("/")[0]).upper()  # "LS 19001 / TB0024A" -> LS19001
+    if msl_style:
+        su = style.upper().replace(" ", "")
+        if (not su or re.match(r"^TC\d", su) or (su != msl_style and su in msl_style)):
+            monday["GARMENT STYLE"] = msl_style
+            warnings.append(f"GARMENT STYLE: filled {msl_style} from the Master SKU List (PDF had "
+                            + (repr(style) if style else "nothing") + ")")
+        elif su != msl_style:
+            warnings.append(f"GARMENT STYLE: PDF says {style} but the Master SKU List says {msl_style}")
+    elif re.match(r"^TC\d", style, re.IGNORECASE):
+        warnings.append("GARMENT STYLE reads as a Troll Co code (" + style + ") and the Master SKU List has no style")
 
     # --- Order type: pre-sold, date column, packaging -----------------------
     is_sample = bool(_SAMPLE_RE.search(title_text))
