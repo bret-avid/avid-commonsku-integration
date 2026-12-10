@@ -43,3 +43,4 @@ geocache.json
 # Google service account keys — never commit
 *service-account*.json
 *service_account*.json
+history_pdfs.json

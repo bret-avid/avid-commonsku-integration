@@ -523,7 +523,8 @@ def _yes_no_flags(decoration_locations, services, full_text):
         "HANG TAG":           "YES" if is_hang_tag else "NO",
         "POLY BAG": "YES" if any(
             kw in loc_str + " " + svc_str for kw in ["poly bag", "bagging", "polybag"]
-        ) else "NO",
+        ) or re.search(r"\b(bagging|polybag|poly[- ]bag|bagged)\b", (full_text or "").split("TERMS AND CONDITIONS")[0], re.IGNORECASE)
+        else "NO",
         "BARCODE NEEDED": "YES" if "barcode" in loc_str + " " + svc_str else "NO",
     }
 
@@ -1062,6 +1063,73 @@ def _troll_co_autofill(order, product, full_text, monday):
     monday["_warnings"] = warnings
 
 
+def _general_autofill(order, product, full_text, monday):
+    """
+    Fields for non-Troll clients, from the PDF and from past orders (history.py).
+    Anything without a clear answer stays blank. Notes go to monday["_warnings"].
+    """
+    import history
+    warnings = monday.setdefault("_warnings", [])
+
+    # GARMENT DESCRIPTION from the product wording (the board's blank default reads BEANIE)
+    desc = msl.board_description(product.get("product_name"), product.get("title"))
+
+    h = history.lookup(monday.get("Name"), product.get("style_code"))
+    tier = h["tier"]
+    src = f"SO {h['from_so']}, {tier}" if tier else None
+
+    if not desc and h["description"]:
+        desc = h["description"]
+    monday["GARMENT DESCRIPTION"] = desc
+
+    # GARMENT STYLE: the PDF only carries Avid's code (AVL1900); the board wants the blank's
+    if h["garment_style"]:
+        if monday.get("GARMENT STYLE") != h["garment_style"]:
+            warnings.append(f"GARMENT STYLE: {h['garment_style']} from past orders ({src}); PDF code was "
+                            f"{product.get('style_code')}")
+        monday["GARMENT STYLE"] = h["garment_style"]
+
+    # GARMENT ORIGIN: the PDF's "Made in" line first, then past orders
+    pdf_country = msl.made_in(full_text)
+    origins = msl.board_origins(pdf_country) or msl.board_origins(h["origin"])
+    monday["GARMENT ORIGIN"] = origins or None
+    if origins and not msl.board_origins(pdf_country):
+        warnings.append(f"GARMENT ORIGIN: from past orders ({src})")
+    if origins and any(msl.is_new_origin(o) for o in origins):
+        warnings.append("GARMENT ORIGIN: added new dropdown label(s) " + ", ".join(origins) + "; check the spelling")
+
+    # SUPPLIER and ACCOUNT REP from past orders
+    if h["supplier"]:
+        monday["SUPPLIER"] = h["supplier"]
+        warnings.append(f"SUPPLIER: {h['supplier']} from past orders ({src})")
+    if h["account_rep"]:
+        monday["ACCOUNT REP"] = h["account_rep"]
+        warnings.append(f"ACCOUNT REP: {h['account_rep']} from this client's recent orders")
+
+    # SALES NOTES: only the last notes for the same client and garment
+    if h["sales_notes"] and tier == "same client":
+        monday["SALES NOTES"] = h["sales_notes"]
+        warnings.append(f"SALES NOTES: copied from SO {h['from_so']}; check they still apply")
+        # the notes spell out the finishing: keep the flags consistent with them
+        for kw, field in ((r"\bbag", "POLY BAG"), (r"hang ?tag", "HANG TAG"), (r"barcode", "BARCODE NEEDED")):
+            if re.search(kw, h["sales_notes"], re.IGNORECASE):
+                monday[field] = "YES"
+
+    # The client's PO number goes in SUPPLIER PO# (Ahmed, 10 Dec 2026)
+    monday["SUPPLIER PO#"] = order.get("customer_po") or None
+
+    if not monday.get("SUPPLIER"):
+        warnings.append("SUPPLIER: no past order for this garment, left blank")
+
+
+def _common_defaults(monday):
+    """Defaults agreed with Ahmed, 10 Dec 2026: timeline Standard unless rush, inventory not secured."""
+    if not monday.get("RUSH"):
+        monday["RUSH"] = "STANDARD TIMELINE"
+    if not monday.get("INVENTORY SECURED?"):
+        monday["INVENTORY SECURED?"] = _INVENTORY_DEFAULT
+
+
 def to_monday(order, product, full_text=""):
     """
     Takes an order-level dict and a single product dict from the parser,
@@ -1137,6 +1205,9 @@ def to_monday(order, product, full_text=""):
 
     if _is_troll_co(order.get("client", "")):
         _troll_co_autofill(order, product, full_text, monday)
+    else:
+        _general_autofill(order, product, full_text, monday)
+    _common_defaults(monday)
 
     return monday
 # patch — run after file loads

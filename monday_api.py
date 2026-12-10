@@ -72,6 +72,9 @@ COLUMN_MAP = {
     "SHIP LOCATION":             "location",
     "# HITS":                    "color1",
     "# COLOUR PRINT":            "text40",
+    "ACCOUNT REP":               "color7",
+    "SALES NOTES":               "long_text",
+    "SUPPLIER PO#":              "text5",
 }
 
 # Fields a person may correct by hand after the item exists. They are written when
@@ -80,6 +83,7 @@ COLUMN_MAP = {
 CREATE_ONLY = {
     "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "GARMENT ORIGIN",
     "SUPPLIER", "RUSH", "SHIP NOTES", "SHIP LOCATION",
+    "ACCOUNT REP", "SALES NOTES", "SUPPLIER PO#", "GARMENT STYLE",
 }
 
 # Maps parsed terms strings to Monday's exact status labels
@@ -274,7 +278,7 @@ def _build_column_values(monday_dict, creating=True):
         elif field_name in (
             "CLIP LABEL NEEDED?", "HANG TAG", "POLY BAG", "BARCODE NEEDED",
             "NECK TAG TYPE", "Troll Co Order?", "REPEAT ORDER?",
-            "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "RUSH", "# HITS",
+            "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "RUSH", "# HITS", "ACCOUNT REP",
         ):
             column_values[column_id] = {"label": str(value)}
 

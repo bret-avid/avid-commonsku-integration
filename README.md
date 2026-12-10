@@ -159,3 +159,18 @@ gitignored. Without `TRACKER_SHEET_ID` the step is skipped.
 - **New terms value**: add to `TERMS_MAP` in `monday_api.py`
 - **New decoration location**: add to `VALID_LOCATIONS` in `transform.py`
 - **New location spelling variant**: add to `LOCATION_NORMALISE` in `transform.py`
+## History fill for non-Troll clients (10 Dec 2026)
+
+`history.csv` (built by `build_history.py`, committed like `msl.csv`) holds past SO lines joined to what
+the Monday board finally says. `transform._general_autofill` uses it:
+
+- same client + same Avid style code (e.g. AVL1900): copy GARMENT STYLE (LS19001), SUPPLIER, origin,
+  description, and the last SALES NOTES (flagged in the item note)
+- same code, other clients: only when 60%+ of past orders agree
+- ACCOUNT REP follows the client's recent orders
+- GARMENT DESCRIPTION comes from the product wording; GARMENT ORIGIN from the PDF's "Made in" line first
+- SUPPLIER PO# = the client PO from the PDF; RUSH defaults to STANDARD TIMELINE; INVENTORY SECURED? to NO
+- all of these are create-only, so hand corrections survive a re-sent SO
+
+Build / refresh on the droplet: `python build_history.py` (parses every so-processed PDF, joins to Monday,
+prints a leave-one-out reliability report). `python build_history.py --report` re-prints the report only.
