@@ -129,10 +129,13 @@ def report():
                 continue
             tier = h["tier"] or "none"
             stats[f]["n"] += 1
-            if h[f]:
+            got = h[f] or h.get("hint_" + f)
+            if got:
                 stats[f]["answered"] += 1
                 stats[f][f"{tier}_answered"] += 1
-                if h[f].lower() == truth.lower():
+                same = (history.supplier_key(got) == history.supplier_key(truth)) if f == "supplier" \
+                    else got.lower() == truth.lower()
+                if same:
                     stats[f]["right"] += 1
                     stats[f][f"{tier}_right"] += 1
     print("\nLEAVE-ONE-OUT RELIABILITY (each past order predicted from all the others)")

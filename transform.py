@@ -1136,6 +1136,12 @@ def _general_autofill(order, product, full_text, monday):
             if re.search(kw, h["sales_notes"], re.IGNORECASE):
                 monday[field] = "YES"
 
+    # other clients' orders of this garment: shown as a hint only (right about 1 time in 3)
+    hints = [f"{n} {h['hint_' + k]}" for k, n in (("garment_style", "style"), ("supplier", "supplier"),
+                                                 ("origin", "origin")) if h.get("hint_" + k)]
+    if hints:
+        warnings.append(f"HINT only, not filled (other clients' SO {h['from_so']}, unreliable): " + ", ".join(hints))
+
     if not monday.get("SUPPLIER"):
         warnings.append("SUPPLIER: no past order for this garment, left blank")
 

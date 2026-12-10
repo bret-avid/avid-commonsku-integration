@@ -9,8 +9,8 @@ origin, account_rep, description, sales_notes.
 Rules (kept deliberately conservative; build_history.py measures them):
   * same client + same style code  -> copy garment style, supplier, origin,
     description and the last sales notes (flagged "same client")
-  * same style code, other clients -> garment style / supplier / origin /
-    description only when >=60% of past orders agree
+  * same style code, other clients -> description only (>=60% agree); garment style, supplier
+    and origin come back as hint_* (only ~1/3 right), never written to the board
   * account rep follows the client: the rep on most of that client's last orders
 Anything with no clear answer stays blank.
 """
@@ -48,6 +48,26 @@ def load(path=PATH):
     return _cache
 
 
+_SUP_NOISE = {"trading", "co", "company", "ltd", "limited", "inc", "llc", "pvt", "private", "corp"}
+
+
+def supplier_key(name):
+    """Spelling-insensitive key: 'Lane seven apparel' == 'Lane Seven Apparel Trading'."""
+    words = [w for w in re.findall(r"[a-z0-9]+", str(name or "").lower()) if w not in _SUP_NOISE]
+    return "".join(words)
+
+
+def _canon_supplier(name, rows):
+    """The most common spelling (longest on a tie) among past orders sharing the same key."""
+    k = supplier_key(name)
+    if not k:
+        return name
+    spell = Counter(r["supplier"] for r in rows if r.get("supplier") and supplier_key(r["supplier"]) == k)
+    if not spell:
+        return name
+    return sorted(spell.items(), key=lambda kv: (-kv[1], -len(kv[0])))[0][0]
+
+
 def _majority(values, min_share):
     vals = [v for v in values if v]
     if not vals:
@@ -67,6 +87,7 @@ def lookup(client, code, rows=None, exclude_so=None):
     c, k = norm_client(client), norm_code(code)
     out = {f: None for f in FIELDS}
     out.update(sales_notes=None, account_rep=None, tier=None, from_so=None)
+    out.update({"hint_" + f: None for f in FIELDS})
     if not rows:
         return out
 
@@ -79,10 +100,20 @@ def lookup(client, code, rows=None, exclude_so=None):
         out["sales_notes"] = next((r["sales_notes"] for r in same if r.get("sales_notes")), None)
         out["tier"], out["from_so"] = "same client", latest["so"]
     elif other:
+        # Measured 10 Dec 2026: other clients' orders predict style/supplier/origin only ~1/3 of
+        # the time (suppliers differ by client). Only the description is trusted; the rest is a hint.
         for f in FIELDS:
-            out[f] = _majority([r.get(f) for r in other], 0.6)
-        if any(out[f] for f in FIELDS):
+            v = _majority([r.get(f) for r in other], 0.6)
+            if f == "description":
+                out[f] = v
+            else:
+                out["hint_" + f] = v
+        if any(out[f] for f in FIELDS) or any(out["hint_" + f] for f in FIELDS):
             out["tier"], out["from_so"] = "other clients", other[0]["so"]
+
+    for key in ("supplier", "hint_supplier"):
+        if out[key]:
+            out[key] = _canon_supplier(out[key], rows)
 
     mine = [r for r in rows if norm_client(r["client"]) == c][:5]
     out["account_rep"] = _majority([r.get("account_rep") for r in mine], 0.6)
