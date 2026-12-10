@@ -458,6 +458,27 @@ def _neck_tag_details(full_text):
     return None
 
 
+def _neck_label_artwork(full_text):
+    """
+    Design name(s) of every neck label / neck tag artwork block (woven, heat transfer or
+    printed), e.g. "TC8020P Woven Neck Label - NEW; TC5248C". Goes in the NECK LABEL ARTWORK
+    column. Matches on "neck" in the location or imprint type; hem/clip labels and mockups are skipped.
+    """
+    names = []
+    for block in re.split(r"(?=DESIGN NAME)", full_text or ""):
+        loc_m = re.search(r"DESIGN LOCATION\s+(.+)", block)
+        imp_m = re.search(r"IMPRINT TYPE\s+(.+)", block)
+        name_m = re.search(r"DESIGN NAME\s+(.+)", block)
+        if not (loc_m and name_m):
+            continue
+        where = (loc_m.group(1) + " " + (imp_m.group(1) if imp_m else "")).lower()
+        name = name_m.group(1).strip()
+        if "neck" in where and "hem" not in where and "mockup" not in name.lower() and "mock up" not in where:
+            if name not in names:
+                names.append(name)
+    return "; ".join(names) or None
+
+
 def _clip_label_details(full_text):
     """
     Extract the clip/woven label design name.
@@ -1171,6 +1192,7 @@ def to_monday(order, product, full_text=""):
                                   ),
         "NECK TAG DETAILS":       _neck_tag_details(full_text),
         "CLIP LABEL DETAILS":     _clip_label_details(full_text),
+        "NECK LABEL ARTWORK":     _neck_label_artwork(full_text),
 
         # YES/NO finishing flags
         **flags,

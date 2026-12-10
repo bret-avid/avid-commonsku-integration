@@ -73,6 +73,7 @@ COLUMN_MAP = {
     "# HITS":                    "color1",
     "# COLOUR PRINT":            "text40",
     "ACCOUNT REP":               "color7",
+    "NECK LABEL ARTWORK":        "long_text_mm9xe2e",
     "SALES NOTES":               "long_text",
 }
 
@@ -82,7 +83,7 @@ COLUMN_MAP = {
 CREATE_ONLY = {
     "PRESOLD", "INVENTORY SECURED?", "GARMENT DESCRIPTION", "GARMENT ORIGIN",
     "SUPPLIER", "RUSH", "SHIP NOTES", "SHIP LOCATION",
-    "ACCOUNT REP", "SALES NOTES", "GARMENT STYLE",
+    "ACCOUNT REP", "SALES NOTES", "GARMENT STYLE", "NECK LABEL ARTWORK",
 }
 
 # Maps parsed terms strings to Monday's exact status labels

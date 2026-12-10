@@ -172,5 +172,11 @@ the Monday board finally says. `transform._general_autofill` uses it:
 - RUSH defaults to STANDARD TIMELINE; INVENTORY SECURED? to NO
 - all of these are create-only, so hand corrections survive a re-sent SO
 
-Build / refresh on the droplet: `python build_history.py` (parses every so-processed PDF, joins to Monday,
+Build / refresh on the droplet: `python -u build_history.py` (parses every so-processed PDF, joins to Monday,
 prints a leave-one-out reliability report). `python build_history.py --report` re-prints the report only.
+
+## NECK LABEL ARTWORK column (10 Dec 2026)
+
+New long-text column `NECK LABEL ARTWORK` (`long_text_mm9xe2e`) sits right after ARTWORK on the production tracker.
+`transform._neck_label_artwork` fills it with the design name of every neck label / neck tag block in the PDF
+(woven, heat transfer or printed; hem/clip labels and mockups skipped). Create-only, so hand edits survive.
