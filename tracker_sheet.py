@@ -8,8 +8,9 @@ Size-level SKU and UPC come from msl_skus.csv (built by build_msl.py).
 
 Config (.env):
     TRACKER_SHEET_ID               the sheet's id (the long part of its URL)
-    GOOGLE_SERVICE_ACCOUNT_JSON    path to the service account key file; the sheet
-                                   must be shared with that account as Editor
+    GOOGLE_SERVICE_ACCOUNT_EMAIL   the same service account orderAssistant uses
+    GOOGLE_PRIVATE_KEY             (or GOOGLE_SERVICE_ACCOUNT_JSON = path to a key file);
+                                   the sheet must be shared with that account as Editor
 Without TRACKER_SHEET_ID this does nothing.
 """
 import csv
@@ -98,12 +99,24 @@ def build_rows(order, products, msl_lookup):
     return rows, warnings
 
 
-def _service():
+def _credentials():
+    """Same two variables orderAssistant uses (GOOGLE_SERVICE_ACCOUNT_EMAIL and
+    GOOGLE_PRIVATE_KEY, key on one line with \\n escapes), or a key file path in
+    GOOGLE_SERVICE_ACCOUNT_JSON."""
     from google.oauth2 import service_account
+    scopes = ["https://www.googleapis.com/auth/spreadsheets"]
+    path = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
+    if path:
+        return service_account.Credentials.from_service_account_file(path, scopes=scopes)
+    key = (os.environ.get("GOOGLE_PRIVATE_KEY") or "").strip().strip("\"'").replace("\\n", "\n")
+    info = {"type": "service_account", "client_email": os.environ["GOOGLE_SERVICE_ACCOUNT_EMAIL"],
+            "private_key": key, "token_uri": "https://oauth2.googleapis.com/token"}
+    return service_account.Credentials.from_service_account_info(info, scopes=scopes)
+
+
+def _service():
     from googleapiclient.discovery import build
-    creds = service_account.Credentials.from_service_account_file(
-        os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"],
-        scopes=["https://www.googleapis.com/auth/spreadsheets"])
+    creds = _credentials()
     return build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets()
 
 

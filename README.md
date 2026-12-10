@@ -145,11 +145,13 @@ Sales Coordinator, Updates, Repeat or New, Sales Channel, Notes. An SO already o
 New Orders or Sent to Production is skipped. A sheet failure only posts to Slack;
 it never blocks Monday.
 
-Setup (once): create a Google service account, share the sheet with its address
-as Editor, put the key file on the droplet, and set in `.env`:
-`TRACKER_SHEET_ID=<id from the sheet URL>` and
-`GOOGLE_SERVICE_ACCOUNT_JSON=/path/to/key.json` (never commit the key). Without
-`TRACKER_SHEET_ID` the step is skipped.
+Setup (once): it uses the same Google service account as orderAssistant. Share
+the tracker sheet with that account's email as Editor, then on the droplet run
+`bash deploy/set-tracker-env.sh` (hidden prompts; the script header shows how to
+copy the two values from orderAssistant's `.env.local` to your clipboard without
+printing them) and restart the watcher. It writes `TRACKER_SHEET_ID`,
+`GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_PRIVATE_KEY` to `.env`, which is
+gitignored. Without `TRACKER_SHEET_ID` the step is skipped.
 
 ## Adding new decoration types or locations
 
