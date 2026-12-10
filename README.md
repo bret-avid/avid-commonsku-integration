@@ -169,7 +169,7 @@ the Monday board finally says. `transform._general_autofill` uses it:
 - same code, other clients: only when 60%+ of past orders agree
 - ACCOUNT REP follows the client's recent orders
 - GARMENT DESCRIPTION comes from the product wording; GARMENT ORIGIN from the PDF's "Made in" line first
-- SUPPLIER PO# = the client PO from the PDF; RUSH defaults to STANDARD TIMELINE; INVENTORY SECURED? to NO
+- RUSH defaults to STANDARD TIMELINE; INVENTORY SECURED? to NO
 - all of these are create-only, so hand corrections survive a re-sent SO
 
 Build / refresh on the droplet: `python build_history.py` (parses every so-processed PDF, joins to Monday,

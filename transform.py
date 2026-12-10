@@ -1115,9 +1115,6 @@ def _general_autofill(order, product, full_text, monday):
             if re.search(kw, h["sales_notes"], re.IGNORECASE):
                 monday[field] = "YES"
 
-    # The client's PO number goes in SUPPLIER PO# (Ahmed, 10 Dec 2026)
-    monday["SUPPLIER PO#"] = order.get("customer_po") or None
-
     if not monday.get("SUPPLIER"):
         warnings.append("SUPPLIER: no past order for this garment, left blank")
 
