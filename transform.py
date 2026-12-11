@@ -135,9 +135,17 @@ def _is_body_woven_label(loc):
 # Field transformers
 # ---------------------------------------------------------------------------
 
-def _client_name(client):
-    """Strip trailing punctuation from client name."""
-    return client.rstrip(".,") if client else None
+def _client_name(client, full_text=""):
+    """Strip trailing punctuation from client name. Avid's own account is billed as
+    "Avid Apparel Internal"; the team names the tracker item "Avid Internal - <program>"
+    (program = last word of the SO title, e.g. "... - Dad - Barstool")."""
+    name = client.rstrip(".,") if client else None
+    if name and re.match(r"avid apparel internal$", name, re.IGNORECASE):
+        # the title can wrap onto a second line, so read up to the SHIPPING ADDRESS header
+        m = re.search(r"^\d{2}\.\d{2}\.\d{4}\s*//(.+?)^SHIPPING ADDRESS", full_text or "", re.MULTILINE | re.DOTALL)
+        if m and re.search(r"-\s*barstool\s*$", m.group(1).strip(), re.IGNORECASE):
+            return "Avid Internal - Barstool"
+    return name
 
 
 # Avid category prefixes that sit between "AV" and the supplier's style code
@@ -1172,7 +1180,7 @@ def to_monday(order, product, full_text=""):
     monday = {
         # Order-level fields
         "AVID SO #":              order.get("so_number"),
-        "Name":                   _client_name(order.get("client")),
+        "Name":                   _client_name(order.get("client"), full_text),
         "CLIENT PO":              order.get("customer_po"),
         "TERMS $":                order.get("terms", "").upper() if order.get("terms") else None,
         "Customer Expected Date": _in_hands_date(order.get("in_hands_date")),

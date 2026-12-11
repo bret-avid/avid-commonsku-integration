@@ -486,6 +486,17 @@ def process_pdf(pdf_path, dry_run=False):
 
     logger.info(f"SO {so_number} - {client} - {len(products)} product line(s)")
 
+    # Guard: no client means this PDF is not the standard CommonSku sales order (SO 80577 came
+    # with a second, differently rendered PDF in the same email). Writing it would only
+    # blank or overwrite good fields, so leave Monday alone and say so.
+    if not order.get("client") and not dry_run:
+        notify_slack(
+            f":warning: *SO {so_number}: {Path(pdf_path).name} skipped* - couldn't read a client from it "
+            f"(not the standard sales order layout). Monday was not changed from this file.",
+            level="warning",
+        )
+        return []
+
     # Guard: a parsed-but-empty order means the PDF layout changed (e.g. a new
     # CommonSku column broke the line-item anchor). Don't fail silently — the item
     # would otherwise be marked processed with nothing created and no alert.

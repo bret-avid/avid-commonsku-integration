@@ -33,6 +33,18 @@ def street_address(ship_to):
     return None
 
 
+_PROVINCES = {"AB": "alberta", "BC": "british columbia", "MB": "manitoba", "NB": "new brunswick",
+              "NL": "newfoundland and labrador", "NS": "nova scotia", "NT": "northwest territories",
+              "NU": "nunavut", "ON": "ontario", "PE": "prince edward island", "QC": "quebec",
+              "SK": "saskatchewan", "YT": "yukon"}
+_CACHE_VER = "v2|"   # v1 entries were not checked against the province (80577 landed in Delta, BC)
+
+
+def _province(address):
+    m = re.search(r",\s*([A-Za-z]{2})\s+[A-Za-z0-9][A-Za-z0-9 -]{2,8}(?:,|$)", address or "")
+    return m.group(1).upper() if m else None
+
+
 def _load():
     try:
         return json.loads(CACHE_PATH.read_text())
@@ -44,19 +56,24 @@ def geocode(address):
     """{"lat","lng","address"} for the address, or None."""
     if not address:
         return None
-    key = re.sub(r"\s+", " ", address.strip().lower())
+    key = _CACHE_VER + re.sub(r"\s+", " ", address.strip().lower())
     cache = _load()
     if key in cache:
         return cache[key]
     try:
         r = requests.get(
             "https://nominatim.openstreetmap.org/search",
-            params={"q": address, "format": "json", "limit": 1},
+            params={"q": address, "format": "json", "limit": 5, "addressdetails": 1},
             headers={"User-Agent": USER_AGENT},
             timeout=15,
         )
         r.raise_for_status()
         hits = r.json()
+        # Nominatim is fuzzy ("120 St. Regis Crescent" matched "120 St", Delta BC): only accept a
+        # hit in the province the address names; otherwise leave it for the caller's SHIP NOTES fallback.
+        prov = _PROVINCES.get(_province(address))
+        if prov:
+            hits = [h for h in hits if (h.get("address", {}).get("state") or "").lower() == prov]
         if not hits:
             return None
         result = {"lat": str(hits[0]["lat"]), "lng": str(hits[0]["lon"]), "address": address}
