@@ -1079,17 +1079,25 @@ def _troll_co_autofill(order, product, full_text, monday):
     monday["# HITS"] = str(n_locs) if 1 <= n_locs <= 14 else None
     monday["# COLOUR PRINT"] = _location_colours(product, title_text) if n_locs else None
 
+    _ship_fields(order, monday, always_notes=True)
+
+    monday["_warnings"] = warnings
+
+
+def _ship_fields(order, monday, always_notes=False):
+    """SHIP LOCATION (map pin) from the ship-to block, for every client. Troll Co also gets the
+    address in SHIP NOTES; others only when the pin can't be made (so the address isn't lost)."""
+    warnings = monday.setdefault("_warnings", [])
     ship = [l for l in (order.get("ship_to") or []) if l.strip()]
-    monday["SHIP NOTES"] = ("Ship to: " + ", ".join(ship)) if ship else None
     addr = geo.street_address(ship)
     place = geo.geocode(addr) if addr else None
     monday["SHIP LOCATION"] = place
+    if ship and (always_notes or not place):
+        monday["SHIP NOTES"] = "Ship to: " + ", ".join(ship)
     if ship and not place:
         warnings.append("SHIP LOCATION: couldn't geocode the ship-to address; it is in SHIP NOTES")
     if not ship:
         warnings.append("SHIP NOTES: couldn't read the shipping address from the PDF")
-
-    monday["_warnings"] = warnings
 
 
 def _general_autofill(order, product, full_text, monday):
@@ -1099,6 +1107,7 @@ def _general_autofill(order, product, full_text, monday):
     """
     import history
     warnings = monday.setdefault("_warnings", [])
+    _ship_fields(order, monday)
 
     # GARMENT DESCRIPTION from the product wording (the board's blank default reads BEANIE)
     desc = msl.board_description(product.get("product_name"), product.get("title"))

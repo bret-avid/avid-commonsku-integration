@@ -45,6 +45,23 @@ def _province(address):
     return m.group(1).upper() if m else None
 
 
+# Avid's own fulfillment centre ships most internal (Barstool) orders. Its SO text varies
+# ("Saint Regis", "St. Regis", "North York ,"), and the free geocoder missed it on 11 Dec, so use
+# the exact point the board's map column already stores for it.
+_KNOWN = [
+    (("regis", "m3j"), {"lat": "43.7572665", "lng": "-79.4817483",
+                        "address": "120 St Regis Crescent N, North York, ON, Canada"}),
+]
+
+
+def _known(address):
+    flat = re.sub(r"[^a-z0-9]", "", (address or "").lower())
+    for words, result in _KNOWN:
+        if all(w in flat for w in words):
+            return dict(result)
+    return None
+
+
 def _load():
     try:
         return json.loads(CACHE_PATH.read_text())
@@ -56,28 +73,40 @@ def geocode(address):
     """{"lat","lng","address"} for the address, or None."""
     if not address:
         return None
+    known = _known(address)
+    if known:
+        return known
     key = _CACHE_VER + re.sub(r"\s+", " ", address.strip().lower())
     cache = _load()
     if key in cache:
         return cache[key]
+    prov = _PROVINCES.get(_province(address))
+    flat = re.sub(r"\s+,", ",", re.sub(r"\s+", " ", address.strip()))
+    parts = [p.strip() for p in flat.split(",")]
+    variants = [flat]
+    if len(parts) >= 3:     # street, city, province (drop the postal code, which Nominatim often rejects)
+        variants.append(", ".join([parts[0], parts[1], (parts[2].split(" ")[0] if parts[2] else ""), parts[-1]]))
+    result = None
     try:
-        r = requests.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={"q": address, "format": "json", "limit": 5, "addressdetails": 1},
-            headers={"User-Agent": USER_AGENT},
-            timeout=15,
-        )
-        r.raise_for_status()
-        hits = r.json()
-        # Nominatim is fuzzy ("120 St. Regis Crescent" matched "120 St", Delta BC): only accept a
-        # hit in the province the address names; otherwise leave it for the caller's SHIP NOTES fallback.
-        prov = _PROVINCES.get(_province(address))
-        if prov:
-            hits = [h for h in hits if (h.get("address", {}).get("state") or "").lower() == prov]
-        if not hits:
-            return None
-        result = {"lat": str(hits[0]["lat"]), "lng": str(hits[0]["lon"]), "address": address}
+        for q in variants:
+            r = requests.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": q, "format": "json", "limit": 5, "addressdetails": 1},
+                headers={"User-Agent": USER_AGENT},
+                timeout=15,
+            )
+            r.raise_for_status()
+            hits = r.json()
+            # Nominatim is fuzzy ("120 St. Regis Crescent" matched "120 St", Delta BC): only accept a
+            # hit in the province the address names.
+            if prov:
+                hits = [h for h in hits if (h.get("address", {}).get("state") or "").lower() == prov]
+            if hits:
+                result = {"lat": str(hits[0]["lat"]), "lng": str(hits[0]["lon"]), "address": address}
+                break
     except Exception:
+        return None
+    if not result:
         return None
     cache[key] = result
     try:
